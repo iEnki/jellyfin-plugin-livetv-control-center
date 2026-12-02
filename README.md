@@ -13,7 +13,7 @@ Make Jellyfin's **original TV Guide** easier to use on Android TV and Fire TV: s
 - **Other ways to browse:** Keep group folders and program lists in supported native apps; optionally create group playlists. [Native app support](#native-apps-and-program-lists).
 - **Recognizable TV folders:** Built-in artwork distinguishes the control center, created channel groups, the **All channels** reset action, native guide actions and fallback program lists. Editors can upload a separate image for each group. [Group artwork](#group-artwork).
 
-**Stable version: 1.3.0.0** · **Jellyfin: minimum 12.0 (12.1 confirmed)** · **Plugin ABI: 12.0.0.0** · **License: GPL-3.0**
+**Stable version: 1.3.1.0** · **Jellyfin: minimum 12.0 (12.1 confirmed)** · **Plugin ABI: 12.0.0.0** · **License: GPL-3.0**
 
 The plugin uses Jellyfin's existing channels and EPG data. Its web guide is separate from Jellyfin's original Live TV guide; the native TV filter changes which channels the original guide shows on the selected TV.
 
@@ -191,11 +191,11 @@ To test features before their stable release, add this separate repository under
 https://github.com/iEnki/jellyfin-plugin-livetv-control-center/releases/download/beta-channel/manifest-beta.json
 ```
 
-Development for future betas happens on the [beta branch](https://github.com/iEnki/jellyfin-plugin-livetv-control-center/tree/beta). Jellyfin requires four-part versions. After stable 1.3.0.0, use 1.3.0.1-beta, 1.3.0.2-beta, and so on: only the fourth number advances during beta testing. The next stable version must be numerically higher than the highest beta, for example 1.3.1.0, so Jellyfin offers the upgrade automatically.
+Development for future betas happens on the [beta branch](https://github.com/iEnki/jellyfin-plugin-livetv-control-center/tree/beta). Jellyfin requires four-part versions. After stable 1.3.1.0, use 1.3.1.1-beta, 1.3.1.2-beta, and so on: only the fourth number advances during beta testing. The next stable version must be numerically higher than the highest beta, for example 1.3.2.0, so Jellyfin offers the upgrade automatically.
 
 Install or update **Live-TV Control Center** from the plugin catalog and restart Jellyfin. Beta builds use the same plugin identity and preserve existing settings and groups. The beta catalog lists only the latest beta; the stable catalog lists stable releases separately.
 
-Stable 1.3.0.0 has a higher numeric version than the tested 1.2.0.2 beta, so Jellyfin can offer it as an update. Remove the beta repository to stop future beta offers.
+Stable 1.3.1.0 has a higher numeric version than the tested 1.3.0.3 beta, so Jellyfin can offer it as an update. Remove the beta repository to stop future beta offers.
 
 ### Manual installation
 
@@ -642,7 +642,7 @@ If a tuner rescan/M3U re-import changes channel IDs, ordinary group references c
 | Remembered target unavailable | Reopen the TV app and refresh devices. The preference intentionally does not switch to local playback. |
 | No stop confirmation on sender change | Check TV connection/internal-player setting. Reopen the TV app and retry. The selected channel starts only after the current player has stopped. |
 | Command succeeds but no picture | Check TV/internal player, ordinary playback of the same sender, tuner/transcoding and matching server logs. |
-| Fire TV applies the group but no longer jumps to Live TV | Update to 1.3.0.2 or later. With older plugin versions, sign out and back in on the TV once after updating the Android TV app to 0.20; the server log shows "no connected TV session can open Live TV" when the TV has no live connection. |
+| Fire TV applies the group but no longer jumps to Live TV | Update to 1.3.1.0 or later. With older plugin versions, sign out and back in on the TV once after updating the Android TV app to 0.20; the server log shows "no connected TV session can open Live TV" when the TV has no live connection. |
 | Native listing stale | Fully close/reopen or refresh the app. The app may keep a cached group listing. |
 | Playlists missing/outdated | Enable app channel/playlist sync, check group access and run the manual synchronization task. |
 | Old version after manual installation | Remove duplicate binary installations, use matching DLL/meta.json in the versioned folder and restart. |

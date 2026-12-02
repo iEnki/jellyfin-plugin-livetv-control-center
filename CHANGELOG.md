@@ -2,15 +2,13 @@
 
 ## Unreleased
 
-### 1.3.0.3-beta
+## 1.3.1.0
 
-- Wholphin: after selecting a group, the first and focused tile is now **Open TV Guide**. It is Jellyfin's Live TV view, which Wholphin opens on its TV Guide tab with only the selected group's channels. Wholphin still ignores server navigation commands, so the TV cannot switch by itself; one click replaces navigating to Live TV manually. Wholphin reopens the tab last used on its Live TV page.
-
-### 1.3.0.2-beta
-
-- Restore the automatic jump to Live TV after selecting a group in the official Android TV / Fire TV app 0.20. The app now reports itself as "Jellyfin for Android TV"; for TVs signed in before that update, Jellyfin still derived a second session with the old app name and no live connection, so the navigation command was silently skipped. The plugin now uses the connected session of the same user and TV device and no longer creates that stale session. Signing out and in on the TV is no longer required.
+- Restore the automatic jump to Live TV after selecting a group in the official Android TV / Fire TV app 0.20. The app now reports itself as "Jellyfin for Android TV"; for TVs signed in before that update, Jellyfin still derived a second session with the old app name and no live connection, so the navigation command was silently skipped. The plugin now uses the connected session of the same user and TV device and no longer creates that stale session. Signing out and in on the TV is not required.
 - Also open Live TV right after a Jellyfin server restart: the app reports its capabilities only when it starts, so a reconnected TV without reported capabilities is now treated as supporting the Live TV jump. A TV that explicitly reports no support is still skipped.
 - Log a short reason when a group is selected but no connected TV session can open Live TV.
+- Wholphin: after selecting a group, the first and focused tile is now **Open TV Guide**. It is Jellyfin's Live TV view, which Wholphin opens on its TV Guide tab with only the selected group's channels. Wholphin still ignores server navigation commands, so the TV cannot switch by itself; one click replaces navigating to Live TV manually. Wholphin reopens the tab last used on its Live TV page.
+- Tested 1.3.0.2 and 1.3.0.3 betas are included; 1.3.1.0 is numerically higher, so Jellyfin offers it as an update from both catalogs.
 
 ## 1.3.0.0
 
