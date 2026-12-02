@@ -87,6 +87,54 @@ public class WholphinCompatibilityTests
         Assert.Equal(1, result.TotalRecordCount);
     }
 
+    [Theory]
+    [InlineData("en", "Open TV Guide")]
+    [InlineData("de", "Fernsehprogramm öffnen")]
+    public async Task GroupSelectionOffersLiveTvGuideTileFirstForWholphin(string language, string expectedName)
+    {
+        var (filter, http, parent, response) = GroupSelection(new UserView { Id = Guid.NewGuid(), ViewType = CollectionType.livetv }, language);
+
+        var result = await Invoke(filter, http, typeof(Jellyfin.Api.Controllers.ItemsController), "GetItems",
+            new() { ["userId"] = _userId, ["parentId"] = parent.Id }, response);
+
+        Assert.Equal(2, result.TotalRecordCount);
+        var guide = result.Items[0];
+        Assert.Equal(BaseItemKind.UserView, guide.Type);
+        Assert.Equal(CollectionType.livetv, guide.CollectionType);
+        Assert.True(guide.IsFolder);
+        Assert.Equal(expectedName, guide.Name);
+        Assert.Equal("server", guide.ServerId);
+        Assert.Contains("Crime", result.Items[1].Name, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task MissingOrNonLiveTvViewKeepsOnlyTheConfirmation()
+    {
+        var (filter, http, parent, response) = GroupSelection(new UserView { Id = Guid.NewGuid(), ViewType = CollectionType.movies }, "en");
+
+        var result = await Invoke(filter, http, typeof(Jellyfin.Api.Controllers.ItemsController), "GetItems",
+            new() { ["userId"] = _userId, ["parentId"] = parent.Id }, response);
+
+        Assert.Contains("Crime", Assert.Single(result.Items).Name, StringComparison.Ordinal);
+    }
+
+    private (WholphinCompatibilityFilter Filter, DefaultHttpContext Http, Folder Parent, QueryResult<BaseItemDto> Response) GroupSelection(
+        BaseItem? liveTvView, string language)
+    {
+        var groupId = Guid.NewGuid();
+        var parent = new Folder { Id = Guid.NewGuid(), ChannelId = _pluginId, ExternalId = GroupsChannel.GetFolderExternalId(groupId) };
+        var filter = new WholphinCompatibilityFilter(Library(parent), NullLogger<WholphinCompatibilityFilter>.Instance, () => true, () => liveTvView);
+        var http = Http("Wholphin");
+        http.Request.Headers.AcceptLanguage = language;
+        http.Items[NativeGuideActionFilter.ActionResultKey] = new NativeGuideActionResult(groupId, "Crime", false, true);
+        var response = new QueryResult<BaseItemDto>(
+        [
+            new() { Id = Guid.NewGuid(), ServerId = "server", Name = "Native guide", Type = BaseItemKind.ChannelFolderItem, IsFolder = true },
+            new() { Id = Guid.NewGuid(), Name = "Unplayable channel", IsFolder = false }
+        ]);
+        return (filter, http, parent, response);
+    }
+
     [Fact]
     public async Task DisabledWholphinTargetHidesBrokenEntryAndCannotRunActionFilter()
     {

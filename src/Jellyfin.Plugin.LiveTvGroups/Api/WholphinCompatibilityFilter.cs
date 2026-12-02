@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Data.Enums;
 using Jellyfin.Plugin.LiveTvGroups.Channel;
 using Jellyfin.Plugin.LiveTvGroups.Services;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.LiveTv;
 using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Querying;
 using Microsoft.AspNetCore.Mvc;
@@ -24,20 +26,23 @@ public sealed class WholphinCompatibilityFilter : IAsyncActionFilter, IOrderedFi
     private readonly ILibraryManager _library;
     private readonly ILogger<WholphinCompatibilityFilter> _logger;
     private readonly Func<bool> _targetsEnabled;
+    private readonly Func<BaseItem?> _liveTvView;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WholphinCompatibilityFilter"/> class.
     /// </summary>
-    public WholphinCompatibilityFilter(ILibraryManager library, ILogger<WholphinCompatibilityFilter> logger)
-        : this(library, logger, WholphinTargetsEnabled)
+    public WholphinCompatibilityFilter(ILibraryManager library, ILiveTvManager liveTv, ILogger<WholphinCompatibilityFilter> logger)
+        : this(library, logger, WholphinTargetsEnabled, () => liveTv.GetInternalLiveTvFolder(CancellationToken.None))
     {
     }
 
-    internal WholphinCompatibilityFilter(ILibraryManager library, ILogger<WholphinCompatibilityFilter> logger, Func<bool> targetsEnabled)
+    internal WholphinCompatibilityFilter(ILibraryManager library, ILogger<WholphinCompatibilityFilter> logger, Func<bool> targetsEnabled,
+        Func<BaseItem?>? liveTvView = null)
     {
         _library = library;
         _logger = logger;
         _targetsEnabled = targetsEnabled;
+        _liveTvView = liveTvView ?? (() => null);
     }
 
     /// <summary>
@@ -117,10 +122,14 @@ public sealed class WholphinCompatibilityFilter : IAsyncActionFilter, IOrderedFi
                     : PluginLocalization.Text("Group selected for this TV: ", language) + applied.GroupName;
                 confirmation.Overview = PluginLocalization.Text("Open Live TV → TV Guide", language) + ". "
                     + PluginLocalization.Text("The native TV guide opens in ordinary Live TV. Select TV Guide there. Reopen the app if its old channel list remains cached.", language);
-                result.Value = new QueryResult<BaseItemDto>([confirmation])
+                // Wholphin ignores server navigation commands. Its own Live TV page opens on the TV Guide tab,
+                // so offer the real Live TV view as the first, focused tile: one click to the filtered guide.
+                var guide = LiveTvGuideTile(confirmation, language);
+                BaseItemDto[] items = guide is null ? [confirmation] : [guide, confirmation];
+                result.Value = new QueryResult<BaseItemDto>(items)
                 {
                     StartIndex = query.StartIndex,
-                    TotalRecordCount = 1
+                    TotalRecordCount = items.Length
                 };
             }
         }
@@ -128,6 +137,35 @@ public sealed class WholphinCompatibilityFilter : IAsyncActionFilter, IOrderedFi
         {
             _logger.LogWarning(error, "Wholphin channel compatibility failed; the original Jellyfin response was retained.");
         }
+    }
+
+    private BaseItemDto? LiveTvGuideTile(BaseItemDto confirmation, string language)
+    {
+        BaseItem? view;
+        try { view = _liveTvView(); }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            _logger.LogDebug(error, "Live TV view unavailable for the Wholphin TV guide tile.");
+            return null;
+        }
+
+        if (view is not UserView { CollectionType: CollectionType.livetv } || view.Id == Guid.Empty)
+        {
+            return null;
+        }
+
+        // Wholphin routes UserView items with collection type livetv to its Live TV page (TV Guide tab).
+        return new BaseItemDto
+        {
+            Id = view.Id,
+            ServerId = confirmation.ServerId,
+            Name = PluginLocalization.Text("Open TV Guide", language),
+            Overview = PluginLocalization.Text("Opens Live TV with the TV Guide. It shows only the selected group's channels on this TV.", language),
+            Type = BaseItemKind.UserView,
+            CollectionType = CollectionType.livetv,
+            IsFolder = true,
+            DisplayPreferencesId = view.DisplayPreferencesId.ToString("N", System.Globalization.CultureInfo.InvariantCulture)
+        };
     }
 
     internal static bool WholphinTargetsEnabled()
