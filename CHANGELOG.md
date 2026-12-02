@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-### 1.3.0.1-beta
+### 1.3.0.2-beta
 
 - Restore the automatic jump to Live TV after selecting a group in the official Android TV / Fire TV app 0.20. The app now reports itself as "Jellyfin for Android TV"; for TVs signed in before that update, Jellyfin still derived a second session with the old app name and no live connection, so the navigation command was silently skipped. The plugin now uses the connected session of the same user and TV device and no longer creates that stale session. Signing out and in on the TV is no longer required.
 - Also open Live TV right after a Jellyfin server restart: the app reports its capabilities only when it starts, so a reconnected TV without reported capabilities is now treated as supporting the Live TV jump. A TV that explicitly reports no support is still skipped.

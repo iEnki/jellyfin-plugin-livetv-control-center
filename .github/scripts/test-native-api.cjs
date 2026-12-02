@@ -12,7 +12,7 @@ if(!api){
  run('git',['init','--quiet',source]);run('git',['remote','add','origin','https://github.com/jellyfin/jellyfin.git'],source);
  run('git',['fetch','--quiet','--depth=1','origin',revision],source);run('git',['checkout','--quiet','--detach','FETCH_HEAD'],source);
  const output=path.join(source,'api-bin');
- run('dotnet',['build',path.join(source,'Jellyfin.Api/Jellyfin.Api.csproj'),'--configuration','Release','--output',output,'-p:CopyLocalLockFileAssemblies=true','-p:UseSharedCompilation=false','--verbosity','quiet']);
+ run('dotnet',['build',path.join(source,'Jellyfin.Api/Jellyfin.Api.csproj'),'--configuration','Release','--output',output,'-p:CopyLocalLockFileAssemblies=true','-p:UseSharedCompilation=false','-p:RunAnalyzers=false','-p:TreatWarningsAsErrors=false','--verbosity','quiet']);
  api=path.join(output,'Jellyfin.Api.dll');
 }
 api=path.resolve(api);
