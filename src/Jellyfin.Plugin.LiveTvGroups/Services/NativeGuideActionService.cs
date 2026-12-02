@@ -57,8 +57,13 @@ public sealed class NativeGuideActionService(GroupService groups, IServiceProvid
         var auth = await services.GetRequiredService<IAuthorizationContext>().GetAuthorizationInfo(http).ConfigureAwait(false);
         if (auth.IsApiKey || !auth.HasToken || auth.UserId != userId || auth.DeviceId != device) return null;
         var sessions = services.GetRequiredService<ISessionManager>();
-        var caller = await sessions.GetSessionByAuthenticationToken(auth.Token, auth.DeviceId,
-            http.Connection.RemoteIpAddress?.ToString()).ConfigureAwait(false);
+        // Token, user and device were verified above. Prefer the device's connected session: Jellyfin builds
+        // token sessions from the app name stored at sign-in, so after an app rename (Android TV 0.20:
+        // "Jellyfin Android TV" -> "Jellyfin for Android TV") the token lookup creates a second session
+        // without the app's WebSocket. Fall back to the token session only when no connected one exists.
+        var caller = FindConnectedTvSession(sessions, userId, device, client)
+            ?? await sessions.GetSessionByAuthenticationToken(auth.Token, auth.DeviceId,
+                http.Connection.RemoteIpAddress?.ToString()).ConfigureAwait(false);
         if (!OwnTvSession(caller, userId, device, client)) return null;
         var scopes = services.GetRequiredService<NativeGuideService>();
         await _gate.WaitAsync(http.RequestAborted).ConfigureAwait(false);
@@ -77,12 +82,27 @@ public sealed class NativeGuideActionService(GroupService groups, IServiceProvid
             else scopes.Set(user, device, groupId.Value);
             logger.LogInformation("Native TV guide action for user {UserId}, device {DeviceId}, group {GroupId}.", userId, device, groupId);
 
-            // Resolve the caller again: a logout/reconnect must never target a replacement session/user.
-            var current = sessions.Sessions.FirstOrDefault(s => s.Id == caller!.Id);
+            // Resolve again: a logout/reconnect must never target another user or device. Only a session of the
+            // same user and device with a live controller can receive the navigation command.
+            var current = FindConnectedTvSession(sessions, userId, device, client)
+                ?? sessions.Sessions.FirstOrDefault(s => s.Id == caller!.Id);
             var sent = false;
-            if (OwnTvSession(current, userId, device, client) && PlayerService.IsAndroidTv(current!)
+            // The official app reports its capabilities only at app start. After a server restart its reconnected
+            // session has none until the app is restarted; every official release handles DisplayContent.
+            var supportsDisplayContent = current is not null
+                && (current.Capabilities.SupportedCommands.Contains(GeneralCommandType.DisplayContent)
+                    || current.Capabilities.SupportedCommands.Count == 0);
+            var navigable = OwnTvSession(current, userId, device, client) && PlayerService.IsAndroidTv(current!)
                 && current!.IsActive && current.SessionControllers.Any(c => c.IsSessionActive) && current.NowPlayingItem is null
-                && current.Capabilities.SupportedCommands.Contains(GeneralCommandType.DisplayContent))
+                && supportsDisplayContent;
+            if (!navigable && PlayerService.IsAndroidTvClient(client))
+            {
+                logger.LogInformation("Native guide selected for device {DeviceId}, but no connected TV session can open Live TV "
+                    + "(session {SessionFound}, client {SessionClient}, active controllers {Controllers}, playing {Playing}, DisplayContent {Supported}). Open Live TV / TV Guide manually.",
+                    device, current is not null, current?.Client, current?.SessionControllers.Count(c => c.IsSessionActive) ?? 0,
+                    current?.NowPlayingItem is not null, supportsDisplayContent);
+            }
+            if (navigable && current is not null)
             {
                 try
                 {
@@ -113,6 +133,14 @@ public sealed class NativeGuideActionService(GroupService groups, IServiceProvid
     }
 
     public void Dispose() => _gate.Dispose();
+
+    /// <summary>The newest session of this user and device that is connected for remote commands.</summary>
+    private static SessionInfo? FindConnectedTvSession(ISessionManager sessions, Guid userId, string device, string? requestClient)
+        => sessions.Sessions
+            .Where(s => OwnTvSession(s, userId, device, requestClient) && s.IsActive && s.SessionControllers.Any(c => c.IsSessionActive))
+            .OrderByDescending(s => s.LastActivityDate)
+            .ThenBy(s => s.Id, StringComparer.Ordinal)
+            .FirstOrDefault();
 
     private static bool OwnTvSession(SessionInfo? session, Guid userId, string device, string? requestClient)
         => session is not null && !string.IsNullOrEmpty(session.Id) && session.UserId == userId && session.DeviceId == device

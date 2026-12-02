@@ -642,6 +642,7 @@ If a tuner rescan/M3U re-import changes channel IDs, ordinary group references c
 | Remembered target unavailable | Reopen the TV app and refresh devices. The preference intentionally does not switch to local playback. |
 | No stop confirmation on sender change | Check TV connection/internal-player setting. Reopen the TV app and retry. The selected channel starts only after the current player has stopped. |
 | Command succeeds but no picture | Check TV/internal player, ordinary playback of the same sender, tuner/transcoding and matching server logs. |
+| Fire TV applies the group but no longer jumps to Live TV | Update to 1.3.0.1 or later. With older plugin versions, sign out and back in on the TV once after updating the Android TV app to 0.20; the server log shows "no connected TV session can open Live TV" when the TV has no live connection. |
 | Native listing stale | Fully close/reopen or refresh the app. The app may keep a cached group listing. |
 | Playlists missing/outdated | Enable app channel/playlist sync, check group access and run the manual synchronization task. |
 | Old version after manual installation | Remove duplicate binary installations, use matching DLL/meta.json in the versioned folder and restart. |

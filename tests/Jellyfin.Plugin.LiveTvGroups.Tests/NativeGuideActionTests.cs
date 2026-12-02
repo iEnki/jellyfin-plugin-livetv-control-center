@@ -142,6 +142,92 @@ public class NativeGuideActionTests
         Assert.Equal(0, f.Sends);
     }
 
+    [Fact]
+    public async Task AppRenameStaleTokenSessionStillNavigatesConnectedSessionWithoutTokenLookup()
+    {
+        // Android TV 0.20 renamed its client. A token issued under 0.19 resolves to a second session that
+        // keeps the old app name and has no WebSocket; the connected session carries the new name.
+        using var f = new Fixture("Jellyfin for Android TV");
+        f.ActionFolder.ExternalId = GroupsChannel.GetFolderExternalId(f.GroupId);
+        var stale = StaleSession(f, "stale-session", "Jellyfin Android TV");
+        f.ExtraSessions.Add(stale); f.TokenSession = stale;
+
+        var result = await f.Actions.OpenAsync(f.Http, f.ActionFolder.Id, f.PluginId);
+
+        Assert.NotNull(result); Assert.True(result.NavigationCommandSent);
+        Assert.Equal(f.GroupId, f.Scopes.Get(f.User.Id, "tv"));
+        Assert.Equal(f.Session.Id, f.Target); Assert.Equal(f.Session.Id, f.Controlling);
+        Assert.Equal(1, f.Sends);
+        Assert.Equal(0, f.TokenLookups); // The stale token session is not recreated.
+    }
+
+    [Fact]
+    public async Task WithoutConnectedSessionTokenFallbackSetsScopeButSendsNothing()
+    {
+        using var f = new Fixture("Jellyfin for Android TV");
+        f.ActionFolder.ExternalId = GroupsChannel.GetFolderExternalId(f.GroupId);
+        f.Session.SessionControllers = [];
+
+        var result = await f.Actions.OpenAsync(f.Http, f.ActionFolder.Id, f.PluginId);
+
+        Assert.NotNull(result); Assert.False(result.NavigationCommandSent);
+        Assert.Equal(f.GroupId, f.Scopes.Get(f.User.Id, "tv"));
+        Assert.Equal(1, f.TokenLookups); Assert.Equal(0, f.Sends);
+    }
+
+    [Theory]
+    [InlineData("other-user")]
+    [InlineData("other-device")]
+    [InlineData("other-client")]
+    public async Task ConnectedSessionOfAnotherUserDeviceOrClientIsNeverNavigated(string reason)
+    {
+        using var f = new Fixture("Jellyfin for Android TV");
+        f.ActionFolder.ExternalId = GroupsChannel.GetFolderExternalId(f.GroupId);
+        f.Session.SessionControllers = [];
+        var foreign = StaleSession(f, "foreign-session", reason == "other-client" ? "Jellyfin Web" : "Jellyfin for Android TV");
+        foreign.SessionControllers = [InterfaceStub.Create<ISessionController>((m, a) => m.Name == "get_IsSessionActive" ? true : false)];
+        if (reason == "other-user") foreign.UserId = f.Access.Bob.Id;
+        if (reason == "other-device") foreign.DeviceId = "other-tv";
+        f.ExtraSessions.Add(foreign);
+
+        var result = await f.Actions.OpenAsync(f.Http, f.ActionFolder.Id, f.PluginId);
+
+        Assert.NotNull(result); Assert.False(result.NavigationCommandSent);
+        Assert.Equal(0, f.Sends);
+    }
+
+    [Fact]
+    public async Task ConnectedAndroidTvWithoutReportedCapabilitiesAfterServerRestartStillNavigates()
+    {
+        using var f = new Fixture("Jellyfin for Android TV");
+        f.ActionFolder.ExternalId = GroupsChannel.GetFolderExternalId(f.GroupId);
+        f.Session.Capabilities = new() { SupportedCommands = [] };
+
+        var result = await f.Actions.OpenAsync(f.Http, f.ActionFolder.Id, f.PluginId);
+
+        Assert.NotNull(result); Assert.True(result.NavigationCommandSent); Assert.Equal(1, f.Sends);
+    }
+
+    [Fact]
+    public async Task AndroidTvReportingCapabilitiesWithoutDisplayContentIsNotNavigated()
+    {
+        using var f = new Fixture("Jellyfin for Android TV");
+        f.ActionFolder.ExternalId = GroupsChannel.GetFolderExternalId(f.GroupId);
+        f.Session.Capabilities = new() { SupportedCommands = [GeneralCommandType.DisplayMessage] };
+
+        var result = await f.Actions.OpenAsync(f.Http, f.ActionFolder.Id, f.PluginId);
+
+        Assert.NotNull(result); Assert.False(result.NavigationCommandSent); Assert.Equal(0, f.Sends);
+        Assert.Equal(f.GroupId, f.Scopes.Get(f.User.Id, "tv"));
+    }
+
+    private static SessionInfo StaleSession(Fixture f, string id, string client)
+        => new(f.Manager, NullLogger.Instance)
+        {
+            Id = id, DeviceId = "tv", UserId = f.User.Id, Client = client,
+            Capabilities = new() { SupportedCommands = [GeneralCommandType.DisplayContent] }, SessionControllers = []
+        };
+
     [Theory]
     [InlineData("Android TV")]
     [InlineData("Jellyfin for Android TV")]
@@ -186,7 +272,7 @@ public class NativeGuideActionTests
         using var f = new Fixture();
         if (reason=="playback") f.Session.NowPlayingItem=new() { Id=Guid.NewGuid() };
         if (reason=="transport") f.Session.SessionControllers=[];
-        if (reason=="unsupported") f.Session.Capabilities=new();
+        if (reason=="unsupported") f.Session.Capabilities=new() { SupportedCommands=[GeneralCommandType.DisplayMessage] };
         if (reason=="view") f.View.ViewType=CollectionType.movies;
         if (reason=="send-failure") f.SendFailure=true;
         var result=await f.Actions.OpenAsync(f.Http,f.ActionFolder.Id,null);
@@ -407,7 +493,7 @@ public class NativeGuideActionTests
         public DefaultHttpContext Http=new(); public SessionInfo Session; public AuthorizationInfo Auth;
         public ILibraryManager Library; public ISessionManager Manager; public IChannelManager Channels; public ILiveTvManager Tv; public IAuthorizationContext AuthContext;
         public ServiceProvider Services; public NativeGuideService Scopes; public NativeGuideActionService Actions;
-        public bool ChannelVisible=true,SendFailure; public int Sends; public GeneralCommand? Command; public string? Controlling,Target;
+        public bool ChannelVisible=true,SendFailure; public int Sends,TokenLookups; public List<SessionInfo> ExtraSessions=[]; public SessionInfo? TokenSession; public GeneralCommand? Command; public string? Controlling,Target;
         public Fixture(string client="Jellyfin for Android TV")
         {
             Access.Store.Update(User.Id,d=>{d.Groups.Add(new() {Id=GroupId,Name="News",Channels=[GroupService.ToRef(Access.News)]});return true;});
@@ -415,8 +501,8 @@ public class NativeGuideActionTests
             Library=InterfaceStub.Create<ILibraryManager>((m,a)=>m.Name switch {"GetNewItemId"=>PluginId,"GetParentItem"=>ActionFolder,"GetItemById"=>(Guid)a![0]! == ActionFolder.Id ? ActionFolder : Access.AllItems().FirstOrDefault(i=>i.Id==(Guid)a[0]!),_=>null});
             Manager=InterfaceStub.Create<ISessionManager>((m,a)=>
             {
-                if(m.Name=="get_Sessions")return new[] {Session!};
-                if(m.Name=="GetSessionByAuthenticationToken")return Task.FromResult(Session!);
+                if(m.Name=="get_Sessions")return new[] {Session!}.Concat(ExtraSessions).ToArray();
+                if(m.Name=="GetSessionByAuthenticationToken") {TokenLookups++;return Task.FromResult(TokenSession ?? Session!);}
                 if(m.Name=="SendGeneralCommand") {Sends++;Controlling=(string)a![0]!;Target=(string)a[1]!;Command=(GeneralCommand)a[2]!; if(SendFailure)throw new IOException("Test send failure");return Task.CompletedTask;}
                 return null;
             });

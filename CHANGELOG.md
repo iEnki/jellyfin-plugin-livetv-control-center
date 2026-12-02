@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 1.3.0.1-beta
+
+- Restore the automatic jump to Live TV after selecting a group in the official Android TV / Fire TV app 0.20. The app now reports itself as "Jellyfin for Android TV"; for TVs signed in before that update, Jellyfin still derived a second session with the old app name and no live connection, so the navigation command was silently skipped. The plugin now uses the connected session of the same user and TV device and no longer creates that stale session. Signing out and in on the TV is no longer required.
+- Also open Live TV right after a Jellyfin server restart: the app reports its capabilities only when it starts, so a reconnected TV without reported capabilities is now treated as supporting the Live TV jump. A TV that explicitly reports no support is still skipped.
+- Log a short reason when a group is selected but no connected TV session can open Live TV.
+
 ## 1.3.0.0
 
 - Administrators can now copy central groups into their own personal collection when switching back to personal mode, or import them later. Both management screens require an explicit copy/skip choice on mode switch. Existing personal groups take precedence when IDs match; central groups and other users' personal groups remain untouched. Custom group images are copied with newly imported groups.
